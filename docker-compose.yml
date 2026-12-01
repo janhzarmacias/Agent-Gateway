@@ -1,0 +1,12 @@
+services:
+  gateway:
+    build: .
+    ports:
+      - "8080:8080"
+    environment:
+      AGENT_GATEWAY_ADMIN_TOKEN: ${AGENT_GATEWAY_ADMIN_TOKEN:-change-me}
+    volumes:
+      - audit-data:/data
+
+volumes:
+  audit-data:
