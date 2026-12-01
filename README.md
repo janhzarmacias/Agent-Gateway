@@ -105,7 +105,21 @@ The reasoning is written down as ADRs:
 3. [Hash-chained audit log that stores digests, not payloads](docs/adr/0003-hash-chained-audit-log.md)
 4. [Declarative YAML policy now, pluggable engine later](docs/adr/0004-declarative-policy-first.md)
 
-Also: [threat model](docs/threat-model.md) and a [mapping to Microsoft's AI agent governance guidance](docs/caf-alignment.md).
+## Architect deliverables
+
+Beyond the code, the repository carries the artefacts an architect owns:
+
+| Deliverable | Document |
+|---|---|
+| Problem, stakeholders, build / buy / extend, ROI and TCO | [docs/business-case.md](docs/business-case.md) |
+| Use cases, functional requirements, quality attribute scenarios | [docs/requirements.md](docs/requirements.md) |
+| Context, components, request lifecycle, decision order | [docs/architecture.md](docs/architecture.md) |
+| Decisions and trade-offs | [ADRs](docs/adr/) |
+| Threats and mitigations | [docs/threat-model.md](docs/threat-model.md) |
+| Target deployment, container image | [docs/deployment.md](docs/deployment.md), [`Dockerfile`](Dockerfile) |
+| SLOs, alerts, runbooks, change management | [docs/operations.md](docs/operations.md) |
+| Phased roadmap, RACI, success metrics, risk register | [docs/adoption-roadmap-and-risks.md](docs/adoption-roadmap-and-risks.md) |
+| Mapping to Microsoft's AI agent governance guidance | [docs/caf-alignment.md](docs/caf-alignment.md) |
 
 ## Project layout
 
@@ -118,7 +132,8 @@ src/agent_gateway/
   audit.py       hash-chained append-only audit log
   tools.py       demo tool backends (swap for MCP servers / APIs)
   app.py         FastAPI surface
-docs/            architecture, ADRs, threat model, governance mapping
+docs/            business case, requirements, architecture, ADRs, threat model,
+                 deployment, operations, roadmap and risks, governance mapping
 tests/           policy, audit chain and end-to-end API behaviour
 ```
 

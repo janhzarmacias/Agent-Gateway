@@ -12,6 +12,33 @@ Give an organisation one place where it can answer, for every AI agent and every
 4. **Make every decision attributable.** Each outcome is recorded with the agent, tool, reason and a digest of the arguments.
 5. **Keep the policy decision pure.** `engine.evaluate` has no I/O, so every rule is a one-line test.
 
+## System context
+
+Who and what the gateway talks to. Dashed elements are planned integrations, not in v0.1.
+
+```mermaid
+flowchart TB
+    OWN["Agent owner<br/>(engineering team)"]
+    APR["Human approver"]
+    SEC["Security and audit"]
+    AG["AI agents<br/>(any framework)"]
+    GW["Agent Gateway<br/>(this system)"]
+    TL["Tool backends<br/>MCP servers, internal APIs"]
+    IDP["Identity provider<br/>OIDC / SSO"]
+    TEL["Telemetry and SIEM"]
+    OWN -->|"policy pull requests"| GW
+    AG -->|"tool calls"| GW
+    GW -->|"approved calls"| TL
+    APR -->|"approve or reject"| GW
+    SEC -->|"suspend, usage, verify"| GW
+    GW -.->|"approver and agent identity"| IDP
+    GW -.->|"metrics, traces, audit stream"| TEL
+    style IDP stroke-dasharray: 5 5
+    style TEL stroke-dasharray: 5 5
+```
+
+The container-level view (authentication, policy engine, approval queue, executor, cost meter, audit log) is the diagram in the [README](../README.md#architecture). The deployment view is in [deployment](deployment.md).
+
 ## Components
 
 | Component | Responsibility |
