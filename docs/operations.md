@@ -5,7 +5,7 @@
 | SLI | Definition | Suggested SLO (to validate) |
 |---|---|---|
 | Availability | Share of tool-call requests that get a decision (not a 5xx) | 99.9 percent monthly |
-| Decision latency | Gateway time per call, excluding the tool | p95 under 50 ms |
+| Decision latency | Gateway time per call, excluding the tool | p95 under 50 ms at low concurrency (measured ~9 ms single client; ~56 to 66 ms at 8 clients on a 2-core VM, so this target needs validating on your hardware) |
 | Approval latency | Time from `approval.requested` to a decision | Median under 30 minutes in business hours |
 | Audit integrity | `verify` returns ok | 100 percent; any failure is an incident |
 

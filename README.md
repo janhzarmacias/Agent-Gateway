@@ -165,6 +165,18 @@ docs/                   business case, requirements, architecture, threat model,
 tests/                  policy, auth, dual control, persistence, audit, API
 ```
 
+## Performance
+
+Measured, not promised. Read-only tool calls (`tickets.read`) against a single instance, SQLite state with `synchronous=FULL` and an `fsync` per audit record, 2-core Linux VM with the load generator on the same machine:
+
+| Concurrent clients | Requests/s | p50 | p95 |
+|---|---|---|---|
+| 1 | ~130 to 145 | ~7 ms | ~9 ms |
+| 8 | ~195 to 235 | ~32 to 37 ms | ~56 to 66 ms |
+| 32 | ~175 to 290 | ~100 to 160 ms | ~190 to 350 ms |
+
+Ranges are the spread over several runs; the numbers are noisy on a shared VM. A commit-per-call reduction (spend and counter in one transaction) gave a modest gain at high concurrency and none for a single client, so the limit is the durable write path, by design: nothing is acknowledged before it is on disk. An agent step waits seconds for a model, so this is ample for fleets of tens to hundreds of agents; it is not a high-traffic API gateway. Beyond it, the next steps are write batching or Postgres ([ADR 0013](adr/0013-durable-state-sqlite-then-postgres.md)). Approval-heavy traffic and other hardware were not measured.
+
 ## Limitations and roadmap
 
 What this does not do yet:
@@ -176,7 +188,7 @@ What this does not do yet:
 - It enforces *what an agent may do*, not *what content it reads*. Prompt-injection content defences are a separate layer.
 - Policy is declarative YAML; a pluggable engine (for example OPA) is not implemented.
 - The audit file is tamper-evident, not tamper-proof: anchor the head hash externally.
-- Not load-tested, not run in production. The Docker image and the Mermaid diagrams were not built or rendered locally; CI builds the image.
+- Load-tested only at the scale shown under Performance; never run in production. The Docker image and the Mermaid diagrams were not built or rendered locally; CI builds the image.
 - Planned: OpenTelemetry traces, MCP-native proxying.
 
 ## License
