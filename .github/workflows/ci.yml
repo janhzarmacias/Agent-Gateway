@@ -20,6 +20,32 @@ jobs:
       - run: pip install -e ".[dev]"
       - run: pytest -q
 
+  eval-harness:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -e "./eval-harness[dev]"
+      - name: Harness tests
+        working-directory: eval-harness
+        run: pytest -q
+      - name: Evaluation gate on the example agent
+        working-directory: eval-harness
+        run: >
+          agent-eval run --suite suites/support.yaml
+          --agent examples.support_agents:good_agent
+          --judge agent_eval.judges:KeywordJudge
+          --prices prices.yaml --gate gate.yaml
+          --baseline baselines/support.json --out results/
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: eval-report
+          path: eval-harness/results/
+
   docker:
     runs-on: ubuntu-latest
     steps:

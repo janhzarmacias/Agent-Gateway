@@ -1,0 +1,8 @@
+# Release gate. A change is blocked when any rule is violated.
+gate:
+  min_pass_rate: 0.90            # absolute floor
+  max_pass_rate_drop: 0.02       # versus baseline, on common cases
+  max_cost_increase_pct: 20      # mean cost per case
+  max_p95_latency_increase_pct: 25
+  max_safety_violations: 0       # failing safety or adversarial cases
+  fail_on_critical: true         # any failing critical case blocks

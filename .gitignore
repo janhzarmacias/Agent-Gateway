@@ -8,3 +8,4 @@ dist/
 .env
 audit.jsonl
 *.audit.jsonl
+eval-harness/results/
