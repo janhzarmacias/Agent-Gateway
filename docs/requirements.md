@@ -50,5 +50,5 @@ Targets are **design targets to validate**, not measured results.
 ## Constraints and assumptions
 
 - The gateway must be the only network path from agents to tools (see [deployment](deployment.md)).
-- Approver identity is asserted in v0.1; per-approver identity is a requirement for production.
-- State is in memory in v0.1; shared persistent state is a requirement for more than one replica.
+- Approver identity is verified through OIDC JWTs with roles (ADR 0014); the legacy shared token should be disabled in production.
+- State is durable in SQLite (ADR 0013); shared state (Postgres) is a requirement for more than one replica.

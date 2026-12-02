@@ -14,7 +14,7 @@ Give an organisation one place where it can answer, for every AI agent and every
 
 ## System context
 
-Who and what the gateway talks to. Dashed elements are planned integrations, not in v0.1.
+Who and what the gateway talks to. Dashed elements are planned integrations, not implemented.
 
 ```mermaid
 flowchart TB

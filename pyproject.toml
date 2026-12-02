@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "agent-gateway"
-version = "0.1.0"
+version = "0.2.0"
 description = "Policy-enforcing gateway for AI agent tool calls: least privilege, human approval, tamper-evident audit and cost control."
 readme = "README.md"
 requires-python = ">=3.11"
@@ -15,6 +15,7 @@ dependencies = [
   "uvicorn[standard]>=0.27",
   "pydantic>=2.6",
   "pyyaml>=6.0",
+  "PyJWT[crypto]>=2.8",
 ]
 
 [project.optional-dependencies]

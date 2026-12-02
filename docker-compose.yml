@@ -4,9 +4,12 @@ services:
     ports:
       - "8080:8080"
     environment:
+      # Demo only. In production leave the admin token unset and configure OIDC:
+      #   AGENT_GATEWAY_OIDC_ISSUER, AGENT_GATEWAY_OIDC_AUDIENCE,
+      #   AGENT_GATEWAY_OIDC_PUBLIC_KEY_FILE (or ..._JWKS_FILE)
       AGENT_GATEWAY_ADMIN_TOKEN: ${AGENT_GATEWAY_ADMIN_TOKEN:-change-me}
     volumes:
-      - audit-data:/data
+      - gateway-data:/data   # SQLite state and audit log
 
 volumes:
-  audit-data:
+  gateway-data:

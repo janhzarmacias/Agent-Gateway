@@ -1,7 +1,10 @@
-# Example policy. Demo tokens only: the plain tokens are
+# Example policy. Demo tokens only; never reuse them. The plain tokens are
 #   support-agent -> demo-token-support
 #   billing-agent -> demo-token-billing
-# Store only SHA-256 digests in real config:  python -c "import hashlib,sys; print(hashlib.sha256(sys.argv[1].encode()).hexdigest())" <token>
+#   triage-agent  -> demo-token-triage
+# Store only SHA-256 digests in real config:
+#   python -c "import hashlib,sys; print(hashlib.sha256(sys.argv[1].encode()).hexdigest())" <token>
+# Full field reference: docs/policy-reference.md
 
 approval_ttl_seconds: 900
 
@@ -10,28 +13,54 @@ tools:
   tickets.read:    { risk: low,    cost_usd: 0.0005 }
   tickets.comment: { risk: low,    cost_usd: 0.0005 }
   tickets.close:   { risk: medium, cost_usd: 0.001 }
-  payments.refund: { risk: high,   cost_usd: 0.01 }
+  credits.issue:   { risk: medium, cost_usd: 0.002 }
+  payments.refund:
+    risk: high
+    cost_usd: 0.01
+    requires_delegation: true      # must carry the user on whose behalf it acts
 
 # Price table used to meter model usage reported by agents (USD per 1K tokens).
 models:
   small-model: { input_per_1k_usd: 0.0002, output_per_1k_usd: 0.0008 }
   large-model: { input_per_1k_usd: 0.003,  output_per_1k_usd: 0.015 }
 
-# Agent inventory: every agent has an accountable owner, a risk class and an
-# explicit allow-list (default deny).
+# Agent inventory: every agent has an accountable owner, a risk class, an
+# autonomy level (adr/0009) and an explicit allow-list (default deny).
 agents:
+  triage-agent:
+    owner: support-platform@example.com
+    risk: low
+    autonomy: L1                              # read only
+    token_sha256: 245619cb1d2617c0cee45956afc4ff99bb01bb85c0c17bab9db52c56f1974bc2
+    allowed_tools: [tickets.read]
+    monthly_budget_usd: 5
+    rate_limit_per_minute: 120
+
   support-agent:
     owner: support-platform@example.com
     risk: medium
+    autonomy: L3                              # acts, with human approval for some tools
     token_sha256: ea6675ffc82c9a534c69810570f52f3f55402e7dce64da367dbf5fb55be45009
-    allowed_tools: [tickets.read, tickets.comment]
-    approval_required: [tickets.close]      # a human must approve each call
+    allowed_tools: [tickets.read, tickets.comment, credits.issue]
+    approval_required: [tickets.close]        # a human must approve each call
+    rules:
+      - { name: credit-over-25,  tool: credits.issue, when: { arg: amount, gt: 25 },  then: approval }
+      - { name: credit-over-100, tool: credits.issue, when: { arg: amount, gt: 100 }, then: deny }
     monthly_budget_usd: 25
+    rate_limit_per_minute: 60
 
   billing-agent:
     owner: finance-automation@example.com
     risk: high
+    autonomy: L3
     token_sha256: 84175690b84820ddecd9dcefd0e57552f6d22961732988f200548ca458ec7881
     allowed_tools: [tickets.read, payments.refund]   # refund is high risk: always approved by a human
-    approval_required: []
+    rules:
+      - name: refund-over-100-dual-control
+        tool: payments.refund
+        when: { arg: amount, gt: 100 }
+        then: approval
+        approvals: 2                          # two distinct, verified approvers
+      - { name: refund-over-500, tool: payments.refund, when: { arg: amount, gt: 500 }, then: deny }
     monthly_budget_usd: 10
+    rate_limit_per_minute: 30

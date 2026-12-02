@@ -16,7 +16,8 @@ RUN useradd --create-home --uid 10001 gateway \
 USER gateway
 
 ENV AGENT_GATEWAY_CONFIG=/app/config/policy.example.yaml \
-    AGENT_GATEWAY_AUDIT=/data/audit.jsonl
+    AGENT_GATEWAY_AUDIT=/data/audit.jsonl \
+    AGENT_GATEWAY_DB=/data/gateway.db
 
 EXPOSE 8080
 CMD ["uvicorn", "--factory", "agent_gateway.app:app_from_env", "--host", "0.0.0.0", "--port", "8080"]

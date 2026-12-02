@@ -9,3 +9,7 @@ dist/
 audit.jsonl
 *.audit.jsonl
 eval-harness/results/
+
+*.db
+*.db-wal
+*.db-shm

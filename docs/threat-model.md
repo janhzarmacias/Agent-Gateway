@@ -13,20 +13,20 @@ Assumption: **the agent can be manipulated**. Prompt injection, poisoned documen
 
 ## Threats and mitigations
 
-| # | Threat | Mitigation in v0.1 | Residual risk / next step |
+| # | Threat | Mitigation | Residual risk / next step |
 |---|---|---|---|
-| 1 | Prompt injection pushes an agent to call a tool it should not | Per-agent allow-list, default deny, unknown tools refused | An injected call to a tool the agent *is* allowed to use still succeeds. Mitigate with approvals on consequential tools and argument-level limits (roadmap) |
+| 1 | Prompt injection pushes an agent to call a tool it should not | Per-agent allow-list, default deny, unknown tools refused | An injected call to a tool the agent *is* allowed to use can still succeed within its limits. Argument rules (amount ceilings, approval thresholds), approvals and rate limits bound the damage; they do not remove it |
 | 2 | Agent triggers a high-impact action silently | High-risk tools and policy-flagged tools always require a human | Approval fatigue if too many tools are flagged; keep the list small and risk-based |
 | 3 | Approval is obtained for one request, a different one runs | Tool and arguments frozen at request time; the approver's decision applies to those exact bytes | None known in scope |
 | 4 | Stale approval used after circumstances changed | TTL (default 15 min); policy re-evaluated at approval time, so suspension, retirement or an exhausted budget revoke it | Exposure window equals the TTL |
-| 5 | Agent approves its own request | Approvals need the admin credential, which agents do not hold (tested) | Single shared admin token; approver name is asserted, not proven. Next: OIDC identity per approver |
+| 5 | Agent approves its own request | Approvals need a verified human JWT with the `approver` role; agent credentials are rejected (tested). Dual control needs two distinct verified approvers, and an approver cannot approve an action taken on their own behalf | Trust in the IdP and its key distribution; short token lifetimes stand in for revocation. The legacy shared token remains as an unverified bootstrap principal and cannot satisfy dual control: disable it in production |
 | 6 | Agent token stolen | Only SHA-256 digests stored; constant-time comparison; instant suspend and permanent retire | Static long-lived tokens. Next: short-lived workload identity |
 | 7 | Agent calls the tool directly, bypassing the gateway | Out of the gateway's control | Requires network policy so the gateway is the only path (see architecture) |
 | 8 | Audit log altered to hide an action | SHA-256 hash chain; `verify` detects edits, deletions and reordering (tested) | An attacker who can rewrite the whole file can recompute the chain. Anchor the head hash externally or ship to write-once storage |
 | 9 | Sensitive data leaks through logs | Only a digest of arguments is stored | Digests allow confirming a suspected payload but not reading one; accepted trade-off |
 | 10 | Runaway loop or cost abuse | Monthly hard budget per agent; kill switch; per-call cost metered | Model usage is self-reported, so an agent can under-report. Route model calls through the gateway (roadmap) |
 | 11 | Probing for which tools or budgets exist | Permission is checked before budget; unauthorised callers get a generic reason | Reason codes are intentionally explicit for legitimate agents |
-| 12 | Gateway restart loses state | Documented | Pending approvals and spend reset. Next: persistent store |
+| 12 | Gateway restart loses state | Approvals, votes, spend, counters and agent status are persisted (SQLite, ADR 0013) and survive restarts (tested) | Single node and single writer. Back up the DB and audit files; Postgres is the next step for replicas |
 
 ## What this gateway does not protect against
 

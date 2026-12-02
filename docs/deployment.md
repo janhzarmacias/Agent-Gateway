@@ -1,6 +1,6 @@
 # Deployment and operations topology
 
-This page describes the **target** deployment. The v0.1 code runs as a single instance with in-memory state; the items marked "next" in the README are what make the multi-replica topology real.
+This page describes the **target** deployment. The code runs as a single instance with durable SQLite state (ADR 0013); moving state to Postgres and sharing rate limits are what make the multi-replica topology real.
 
 ## Reference topology
 
@@ -59,7 +59,7 @@ docker compose up --build
 # gateway on http://localhost:8080 (admin token from AGENT_GATEWAY_ADMIN_TOKEN, default "change-me")
 ```
 
-This is a demo setup: single instance, in-memory state, example policy. The image build runs in CI; it was not built locally while writing this document.
+This is a demo setup: single instance, SQLite state on a volume, example policy. The image build runs in CI; it was not built locally while writing this document.
 
 ## Scaling and capacity notes
 

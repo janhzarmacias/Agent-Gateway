@@ -1,14 +1,13 @@
-"""Per-agent cost metering and budget accounting (in memory)."""
+"""Per-agent cost metering and budget accounting (durable)."""
 
 from __future__ import annotations
 
-import threading
-from collections import defaultdict
 from datetime import datetime, timezone
 
 from pydantic import BaseModel, Field
 
 from .config import ModelPrice
+from .db import Database
 
 
 class Usage(BaseModel):
@@ -28,13 +27,9 @@ def period_key(now: float) -> str:
 
 
 class CostMeter:
-    def __init__(self, prices: dict[str, ModelPrice]) -> None:
+    def __init__(self, prices: dict[str, ModelPrice], db: Database) -> None:
         self._prices = prices
-        self._lock = threading.Lock()
-        self._spend: dict[tuple[str, str], float] = defaultdict(float)
-        self._counts: dict[str, dict[str, int]] = defaultdict(
-            lambda: {"executed": 0, "denied": 0, "pending_approval": 0}
-        )
+        self._db = db
 
     def usage_cost(self, usage: Usage | None) -> float:
         if usage is None:
@@ -48,21 +43,23 @@ class CostMeter:
         )
 
     def spent(self, agent_id: str, now: float) -> float:
-        with self._lock:
-            return self._spend[(agent_id, period_key(now))]
+        return self._db.get_spend(agent_id, period_key(now))
 
     def record(self, agent_id: str, amount_usd: float, now: float) -> None:
-        with self._lock:
-            self._spend[(agent_id, period_key(now))] += amount_usd
+        self._db.add_spend(agent_id, period_key(now), amount_usd)
 
     def note(self, agent_id: str, outcome: str) -> None:
-        with self._lock:
-            self._counts[agent_id][outcome] += 1
+        self._db.incr(agent_id, outcome)
+
+    def spend_by_agent(self, now: float) -> dict[str, float]:
+        return self._db.spend_for_period(period_key(now))
+
+    def all_counts(self) -> dict[str, dict[str, int]]:
+        return self._db.counts()
 
     def report(self, agent_id: str, now: float) -> dict:
-        with self._lock:
-            counts = dict(self._counts[agent_id])
-            spent = self._spend[(agent_id, period_key(now))]
+        counts = self._db.counts(agent_id).get(agent_id, {})
+        spent = self.spent(agent_id, now)
         executed = counts.get("executed", 0)
         return {
             "period": period_key(now),

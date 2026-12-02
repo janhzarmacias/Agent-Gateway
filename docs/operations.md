@@ -57,3 +57,19 @@
 ## Change management
 
 Changes that can alter an agent's behaviour or reach (new tools, a new model, wider permissions, a higher budget) go through the policy pull request and need review proportional to risk. Evaluate an agent again when its model or instructions change. The agent evaluation harness that would gate this in CI is on the roadmap.
+
+## Metrics and access
+
+`GET /metrics` (role `auditor` or `operator`) exposes Prometheus text: `gateway_tool_calls_total{agent,outcome}`, `gateway_spend_usd`, `gateway_budget_usd`, `gateway_agent_status`, `gateway_pending_approvals`, `gateway_audit_records`. Outcomes include `executed`, `denied`, `invalid`, `pending_approval` and `rate_limited`. Counters live in the database, so they survive restarts. Scrape with a token that has only the `auditor` role.
+
+Alerts worth adding on top: `rate_limited` rising for one agent, `gateway_pending_approvals` above zero for longer than half the TTL, spend over 80 percent of budget.
+
+## State and backups
+
+- Back up the SQLite file (`AGENT_GATEWAY_DB`) and the audit file together; restoring only one makes them disagree.
+- Publish `GET /v1/audit/head` (sequence and hash) somewhere the gateway cannot rewrite, on a schedule. A later `verify` plus a matching anchor detects a rewritten whole file.
+- Run a single replica per database. Rate limits are per instance.
+
+## Human access
+
+Approvers, operators and auditors use OIDC tokens (ADR 0014). Set `AGENT_GATEWAY_OIDC_ISSUER`, `..._AUDIENCE` and `..._PUBLIC_KEY_FILE` or `..._JWKS_FILE`. Leave `AGENT_GATEWAY_ADMIN_TOKEN` unset in production. Rotating an agent token: add the new digest to the `token_sha256` list, redeploy, move the agent, then remove the old digest.

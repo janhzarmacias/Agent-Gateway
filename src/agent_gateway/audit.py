@@ -75,6 +75,11 @@ class AuditLog:
             self._last_hash = record["hash"]
             return record
 
+    def head(self) -> tuple[int, str]:
+        """Sequence number and hash of the latest record (for external anchoring)."""
+        with self._lock:
+            return self._seq, self._last_hash
+
     def verify(self) -> VerifyResult:
         prev = GENESIS_HASH
         expected_seq = 1

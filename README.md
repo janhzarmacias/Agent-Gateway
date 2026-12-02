@@ -7,7 +7,7 @@
 **A policy-enforcing gateway between AI agents and the tools they can act on.**
 Default-deny permissions, risk-based human approval, a kill switch, per-agent cost budgets and a tamper-evident audit trail, enforced *outside* the agent, where a prompt injection cannot talk its way past them.
 
-> Status: reference implementation (v0.1). It is meant to show the architecture and the decisions behind it, with working, tested code. It is not production-hardened; see [Limitations](#limitations-and-roadmap).
+> Status: v0.2. Working, tested code with durable state, verified human identity and dual control, built together with the architecture documents behind it. It has not been run in production or load-tested; see [Limitations](#limitations-and-roadmap).
 
 ## Why this exists
 
@@ -25,13 +25,19 @@ Prompts are not a security boundary. Agent Gateway moves those answers into one 
 
 | Capability | How it works |
 |---|---|
-| **Agent inventory** | Every agent has an accountable owner, a risk class and an explicit tool allow-list, declared in versioned YAML |
+| **Agent inventory** | Every agent has an accountable owner, risk class, autonomy level (L0 to L4) and explicit tool allow-list in versioned YAML, validated at startup |
 | **Least privilege** | Default deny. Unknown tools, tools outside the allow-list and unknown agents are refused |
-| **Risk-based human approval** | Policy-flagged and high-risk tools return `202` and wait for a human. Arguments are frozen at request time, so the approver approves exactly what will run |
-| **Re-check at execution** | A pending approval is re-evaluated when it is approved, so a suspended agent or an exhausted budget cannot be bypassed by a stale approval |
-| **Kill switch and retirement** | Suspend, resume or permanently retire an agent; every change records the actor |
-| **Cost control** | Tool cost plus reported model usage is metered per agent per month, with a hard budget and a cost-per-executed-call metric |
-| **Tamper-evident audit** | Append-only JSONL with a SHA-256 hash chain; raw arguments are never stored, only digests |
+| **Argument-level rules** | For example credits up to 25 run automatically, up to 100 need approval, above 100 are denied. Numeric rules fail closed on missing or mistyped values |
+| **Risk-based human approval** | High-risk and policy-flagged calls return `202` and wait for a human. Arguments are frozen, so the approver approves exactly what will run |
+| **Verified approvers and roles** | OIDC JWTs (asymmetric algorithms only) with `approver`, `operator`, `auditor`, `admin` roles; the audit log records the proven identity |
+| **Dual control** | A rule or tool can require N distinct verified approvers; one rejection ends the request |
+| **Delegation** | Calls can carry `on_behalf_of`; some tools require it, and an approver cannot approve an action taken on their own behalf |
+| **Re-check at execution** | Policy is re-evaluated at every vote, so suspension or an exhausted budget cannot be bypassed by a stale approval |
+| **Kill switch and retirement** | Suspend, resume or permanently retire an agent; changes are durable and record the actor |
+| **Cost and rate control** | Per-agent monthly budget, cost per executed call, and a per-agent rate limit (`429` with `Retry-After`) |
+| **Durable state** | Approvals, votes, spend, counters and agent status are stored in SQLite and survive restarts |
+| **Tamper-evident audit** | Append-only JSONL hash chain; only digests of arguments are stored; `/v1/audit/head` for external anchoring |
+| **Observability** | Prometheus metrics at `/metrics` |
 
 ## Architecture
 
@@ -53,20 +59,20 @@ flowchart LR
     OPS["Owner / SecOps"] -->|"suspend, retire,<br/>usage, verify"| GW
 ```
 
-Decision order (`src/agent_gateway/engine.py`): agent status, then tool catalogue, then permission, then budget, then approval rules, then tool risk. Details in [docs/architecture.md](docs/architecture.md).
+Decision order (`src/agent_gateway/engine.py`): status, tool catalogue, permission, delegation, budget, argument deny rules, then approval (policy, tool risk, argument rules). Details in [docs/architecture.md](docs/architecture.md) and [docs/policy-reference.md](docs/policy-reference.md).
 
 ## Quickstart
 
 ```bash
 python -m venv .venv && source .venv/bin/activate
 pip install -e ".[dev]"
-pytest                                   # 33 tests
+pytest
 
-export AGENT_GATEWAY_ADMIN_TOKEN=change-me
+export AGENT_GATEWAY_ADMIN_TOKEN=change-me   # demo only: an unverified bootstrap principal
 uvicorn --factory agent_gateway.app:app_from_env --port 8080
 ```
 
-The example policy in [`config/policy.example.yaml`](config/policy.example.yaml) defines two agents. Their demo tokens are `demo-token-support` and `demo-token-billing`; never reuse them.
+The example policy in [`config/policy.example.yaml`](config/policy.example.yaml) defines three agents with demo tokens `demo-token-support`, `demo-token-billing` and `demo-token-triage`; never reuse them. For real approvers configure OIDC (see [docs/operations.md](docs/operations.md)); the shared token cannot satisfy dual control.
 
 ```bash
 SUP=(-H "Authorization: Bearer demo-token-support" -H "X-Agent-Id: support-agent")
@@ -77,23 +83,26 @@ JSON=(-H "content-type: application/json")
 curl -s localhost:8080/v1/tool-calls "${SUP[@]}" "${JSON[@]}" \
   -d '{"tool":"tickets.read","arguments":{"ticket_id":"T-1"}}'
 
-# 2. Outside the allow-list: denied (403)
+# 2. Argument rule: a 50 credit needs approval, a 150 credit is denied
+curl -s localhost:8080/v1/tool-calls "${SUP[@]}" "${JSON[@]}" \
+  -d '{"tool":"credits.issue","arguments":{"account_id":"A-1","amount":50}}'
+curl -s localhost:8080/v1/tool-calls "${SUP[@]}" "${JSON[@]}" \
+  -d '{"tool":"credits.issue","arguments":{"account_id":"A-1","amount":150}}'
+
+# 3. Outside the allow-list: denied (403)
 curl -s localhost:8080/v1/tool-calls "${SUP[@]}" "${JSON[@]}" \
   -d '{"tool":"payments.refund","arguments":{"order_id":"O-1","amount":40}}'
 
-# 3. Requires approval: returns 202 and an approval_id
-curl -s localhost:8080/v1/tool-calls "${SUP[@]}" "${JSON[@]}" \
-  -d '{"tool":"tickets.close","arguments":{"ticket_id":"T-9"}}'
-
-# 4. A human approves; the frozen arguments run now
+# 4. A human approves the pending request; the frozen arguments run now
 curl -s localhost:8080/v1/approvals/<approval_id>/decision "${ADM[@]}" "${JSON[@]}" \
   -d '{"approve":true,"approver":"ana@example.com"}'
 
-# 5. Operate: usage, kill switch, audit verification
+# 5. Operate: usage, kill switch, audit verification, metrics
 curl -s localhost:8080/v1/agents/support-agent/usage "${ADM[@]}"
 curl -s -X POST localhost:8080/v1/agents/support-agent/suspend "${ADM[@]}" "${JSON[@]}" \
   -d '{"actor":"secops@example.com","note":"anomaly"}'
 curl -s localhost:8080/v1/audit/verify "${ADM[@]}"
+curl -s localhost:8080/metrics "${ADM[@]}"
 ```
 
 ## Design decisions
@@ -104,6 +113,16 @@ The reasoning is written down as ADRs:
 2. [Risk-based human approval with frozen arguments](adr/0002-risk-based-approval-with-frozen-arguments.md)
 3. [Hash-chained audit log that stores digests, not payloads](adr/0003-hash-chained-audit-log.md)
 4. [Declarative YAML policy now, pluggable engine later](adr/0004-declarative-policy-first.md)
+5. [Workflow by default, agent when needed](adr/0005-workflow-by-default-agent-when-needed.md)
+6. [Single agent first](adr/0006-single-agent-first.md)
+7. [Layered guardrails](adr/0007-layered-guardrails.md)
+8. [Agent identity and delegation](adr/0008-agent-identity-and-delegation.md)
+9. [Autonomy levels earned with evidence](adr/0009-autonomy-levels.md)
+10. [When not to use AI](adr/0010-when-not-to-use-ai.md)
+11. [Model selection and routing](adr/0011-model-selection-and-routing.md)
+12. [Evaluation-gated releases](adr/0012-evaluation-gated-releases.md)
+13. [Durable state in SQLite, Postgres for replicas](adr/0013-durable-state-sqlite-then-postgres.md)
+14. [Verified human identity, roles and dual control](adr/0014-human-identity-roles-and-dual-control.md)
 
 ## Architect deliverables
 
@@ -119,34 +138,46 @@ Beyond the code, the repository carries the artefacts an architect owns:
 | Target deployment, container image | [docs/deployment.md](docs/deployment.md), [`Dockerfile`](Dockerfile) |
 | SLOs, alerts, runbooks, change management | [docs/operations.md](docs/operations.md) |
 | Phased roadmap, RACI, success metrics, risk register | [docs/adoption-roadmap-and-risks.md](docs/adoption-roadmap-and-risks.md) |
+| Policy field reference | [docs/policy-reference.md](docs/policy-reference.md) |
+| Reference architectures (RAG agent, cost observability, eval in CI, governed multi-agent) | [reference-architectures/](reference-architectures/) |
+| Evaluation harness with regression gate (also gates this gateway's policy) | [eval-harness/](eval-harness/) |
 | Mapping to Microsoft's AI agent governance guidance | [docs/caf-alignment.md](docs/caf-alignment.md) |
 
 ## Project layout
 
 ```
 src/agent_gateway/
-  config.py      agent inventory, tool catalogue, price table (validated)
+  config.py      inventory, tools, rules, autonomy; validated at startup
   engine.py      pure, default-deny decision function
-  approvals.py   approval queue with TTL and frozen arguments
-  metering.py    per-agent cost and budget accounting
-  audit.py       hash-chained append-only audit log
+  auth.py        OIDC/JWT verification and roles
+  approvals.py   approval queue: TTL, frozen arguments, votes
+  db.py          SQLite state (swap point for Postgres)
+  metering.py    cost and budget accounting
+  ratelimit.py   per-agent token bucket
+  audit.py       hash-chained append-only log
   tools.py       demo tool backends (swap for MCP servers / APIs)
   app.py         FastAPI surface
-docs/            business case, requirements, architecture, ADRs, threat model,
-                 deployment, operations, roadmap and risks, governance mapping
-tests/           policy, audit chain and end-to-end API behaviour
+adr/                    14 architecture decision records
+reference-architectures/ four patterns with NFRs and failure modes
+eval-harness/           evaluation harness, suites, baselines and release gate
+docs/                   business case, requirements, architecture, threat model,
+                        deployment, operations, roadmap, policy reference
+tests/                  policy, auth, dual control, persistence, audit, API
 ```
 
 ## Limitations and roadmap
 
-Honest scope for v0.1:
+What this does not do yet:
 
-- State (pending approvals, spend counters) is in memory and resets on restart. Next: a persistent store.
-- Agents authenticate with static bearer tokens and the admin API uses one shared token with an asserted approver name. Next: short-lived workload identity and OIDC-backed approvers.
-- Model usage is self-reported by the agent, so it is a trust boundary. Next: route model calls through the gateway too.
+- **Single node.** SQLite state means one replica per database. Postgres and shared rate limits are the next step ([ADR 0013](adr/0013-durable-state-sqlite-then-postgres.md)). Rate limiting is per instance.
+- **Agent identity is a static bearer token** (digests stored, rotation supported). Short-lived workload identity is not implemented.
+- **Human identity relies on your IdP.** Keys are read from files; there is no remote JWKS refresh and no token introspection, so revocation depends on short token lifetimes.
+- **Model usage is self-reported** by the agent, so it is a trust boundary. Routing model calls through the gateway is not implemented.
 - It enforces *what an agent may do*, not *what content it reads*. Prompt-injection content defences are a separate layer.
-- Policy is per tool, not per argument. Next: argument-level constraints (for example a refund ceiling) via a pluggable engine.
-- Planned: OpenTelemetry traces, MCP-native proxying, external anchoring of the audit head hash, and an agent eval harness that gates changes in CI.
+- Policy is declarative YAML; a pluggable engine (for example OPA) is not implemented.
+- The audit file is tamper-evident, not tamper-proof: anchor the head hash externally.
+- Not load-tested, not run in production. The Docker image and the Mermaid diagrams were not built or rendered locally; CI builds the image.
+- Planned: OpenTelemetry traces, MCP-native proxying.
 
 ## License
 

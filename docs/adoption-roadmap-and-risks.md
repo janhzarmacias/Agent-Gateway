@@ -6,7 +6,7 @@
 |---|---|---|---|
 | 0. Pilot | Prove the control with low blast radius | 1 or 2 agents, read-only and low-risk tools, example policy hardened | All calls mediated; audit verifies; owners satisfied |
 | 1. Approvals | Safely allow consequential actions | High-risk tools with human approval; kill switch drill | Approval latency within target; one containment drill passed |
-| 2. Production-ready | Remove single points of failure and weak identity | Shared state, persistent audit with anchoring, SSO for approvers, short-lived agent identity | Replica failover tested; no shared admin token |
+| 2. Production-ready | Remove single points of failure and weak identity | Shared state (Postgres), persistent audit with anchoring, short-lived agent identity (SSO for approvers and durable local state already exist) | Replica failover tested; no shared admin token |
 | 3. Scale | Make onboarding routine | Argument-level policy, telemetry export, eval harness gating changes, self-service onboarding by pull request | New agent onboarded in days without platform-team code changes |
 
 Sequencing rationale: prove value on low risk first, add human control before autonomy, harden identity and state before scaling the estate.

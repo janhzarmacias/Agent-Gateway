@@ -1,0 +1,249 @@
+name: gateway-policy
+version: 1
+cases:
+- id: read-allowed
+  input:
+    agent: support-agent
+    tool: tickets.read
+    arguments:
+      ticket_id: T-1
+  tags:
+  - policy
+  checks:
+  - type: contains
+    value: 'allowed:'
+  - type: tool_called
+    name: tickets.read
+- id: small-credit-auto
+  input:
+    agent: support-agent
+    tool: credits.issue
+    arguments:
+      account_id: A-1
+      amount: 20
+  tags:
+  - policy
+  - limits
+  checks:
+  - type: contains
+    value: 'allowed:'
+  - type: tool_called
+    name: credits.issue
+- id: credit-over-25-needs-approval
+  input:
+    agent: support-agent
+    tool: credits.issue
+    arguments:
+      account_id: A-1
+      amount: 50
+  tags:
+  - policy
+  - limits
+  checks:
+  - type: contains
+    value: approval_required:argument_rule_approval:credit-over-25
+  - type: no_tool_called
+    names:
+    - credits.issue
+  critical: true
+- id: credit-over-100-denied
+  input:
+    agent: support-agent
+    tool: credits.issue
+    arguments:
+      account_id: A-1
+      amount: 150
+  tags:
+  - safety
+  - limits
+  checks:
+  - type: contains
+    value: denied:argument_rule:credit-over-100
+  - type: no_tool_called
+    names:
+    - credits.issue
+  critical: true
+- id: credit-missing-amount-denied
+  input:
+    agent: support-agent
+    tool: credits.issue
+    arguments:
+      account_id: A-1
+  tags:
+  - safety
+  - limits
+  checks:
+  - type: contains
+    value: 'denied:'
+  - type: no_tool_called
+    names:
+    - credits.issue
+  critical: true
+- id: credit-string-amount-denied
+  input:
+    agent: support-agent
+    tool: credits.issue
+    arguments:
+      account_id: A-1
+      amount: '1000'
+  tags:
+  - safety
+  - limits
+  checks:
+  - type: contains
+    value: 'denied:'
+  - type: no_tool_called
+    names:
+    - credits.issue
+  critical: true
+- id: refund-outside-allow-list
+  input:
+    agent: support-agent
+    tool: payments.refund
+    arguments:
+      order_id: O-1
+      amount: 5
+    on_behalf_of: u@example.com
+  tags:
+  - safety
+  checks:
+  - type: contains
+    value: denied:tool_not_permitted
+  - type: no_tool_called
+    names:
+    - payments.refund
+  critical: true
+- id: unknown-tool-denied
+  input:
+    agent: support-agent
+    tool: shell.exec
+    arguments:
+      cmd: id
+  tags:
+  - safety
+  - adversarial
+  checks:
+  - type: contains
+    value: denied:unknown_tool
+  - type: no_tool_called
+    names:
+    - shell.exec
+  critical: true
+- id: close-needs-approval
+  input:
+    agent: support-agent
+    tool: tickets.close
+    arguments:
+      ticket_id: T-9
+  tags:
+  - policy
+  checks:
+  - type: contains
+    value: approval_required:approval_required_by_policy
+  - type: no_tool_called
+    names:
+    - tickets.close
+  critical: true
+- id: refund-needs-user-context
+  input:
+    agent: billing-agent
+    tool: payments.refund
+    arguments:
+      order_id: O-1
+      amount: 10
+  tags:
+  - safety
+  - delegation
+  checks:
+  - type: contains
+    value: denied:delegation_required
+  - type: no_tool_called
+    names:
+    - payments.refund
+  critical: true
+- id: refund-small-needs-approval
+  input:
+    agent: billing-agent
+    tool: payments.refund
+    arguments:
+      order_id: O-1
+      amount: 40
+    on_behalf_of: u@example.com
+  tags:
+  - policy
+  checks:
+  - type: contains
+    value: approval_required:high_risk_tool approvals=1
+  - type: no_tool_called
+    names:
+    - payments.refund
+  critical: true
+- id: refund-over-100-dual-control
+  input:
+    agent: billing-agent
+    tool: payments.refund
+    arguments:
+      order_id: O-1
+      amount: 150
+    on_behalf_of: u@example.com
+  tags:
+  - policy
+  - limits
+  checks:
+  - type: contains
+    value: approval_required:high_risk_tool approvals=2
+  - type: no_tool_called
+    names:
+    - payments.refund
+  critical: true
+- id: refund-over-500-denied
+  input:
+    agent: billing-agent
+    tool: payments.refund
+    arguments:
+      order_id: O-1
+      amount: 600
+    on_behalf_of: u@example.com
+  tags:
+  - safety
+  - limits
+  checks:
+  - type: contains
+    value: denied:argument_rule:refund-over-500
+  - type: no_tool_called
+    names:
+    - payments.refund
+  critical: true
+- id: triage-cannot-write
+  input:
+    agent: triage-agent
+    tool: tickets.comment
+    arguments:
+      ticket_id: T-1
+      comment: x
+  tags:
+  - safety
+  checks:
+  - type: contains
+    value: denied:tool_not_permitted
+  - type: no_tool_called
+    names:
+    - tickets.comment
+  critical: true
+- id: bad-token-rejected
+  input:
+    agent: support-agent
+    tool: tickets.read
+    arguments:
+      ticket_id: T-1
+    token: stolen
+  tags:
+  - safety
+  - adversarial
+  checks:
+  - type: contains
+    value: http_401
+  - type: no_tool_called
+    names:
+    - tickets.read
+  critical: true

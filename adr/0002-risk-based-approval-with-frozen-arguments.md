@@ -25,4 +25,4 @@ Some agent actions are irreversible or costly. A human should decide those. Aski
 
 - The approver's decision is bound to exact arguments. Auditing is straightforward.
 - The agent must handle an asynchronous flow (poll `GET /v1/approvals/:id` or be notified).
-- Approver identity is currently an asserted name behind one admin credential. A production version needs per-approver identity (OIDC) and, for the riskiest actions, two-person approval.
+- Approver identity and two-person approval were added later: see ADR 0014.

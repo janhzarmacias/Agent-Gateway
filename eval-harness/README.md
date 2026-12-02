@@ -120,3 +120,13 @@ Make the job a required check so a blocked gate prevents the merge.
 - No built-in model-backed judge, no parallel execution and no hosted dashboard. They plug in at `Judge` and at the results JSON.
 - Datasets need an owner. A small suite gives wide uncertainty, and a tuned suite needs a hold-out set.
 - `repeats` detects flaky cases but does not model run-to-run variance beyond reporting mixed outcomes.
+
+## Gating the gateway's own policy
+
+`suites/gateway-policy.yaml` with `examples/gateway_agent.py` treats the Agent Gateway policy as the system under test: each case is one attempted tool call and the expected decision (allowed, approval with N approvers, denied and why). Loosening a limit in `config/policy.example.yaml` fails the critical cases and blocks the change. Needs the gateway installed (`pip install -e .` at the repo root).
+
+```bash
+agent-eval run --suite suites/gateway-policy.yaml \
+  --agent examples.gateway_agent:gateway_policy \
+  --gate gate.yaml --baseline baselines/gateway-policy.json
+```
