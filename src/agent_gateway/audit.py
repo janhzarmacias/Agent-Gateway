@@ -43,6 +43,8 @@ class AuditLog:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self._lock = threading.Lock()
         self._seq, self._last_hash = self._load_tail()
+        # One descriptor kept open; O_APPEND keeps each record's write atomic.
+        self._fd = os.open(self.path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o640)
 
     def _load_tail(self) -> tuple[int, str]:
         if not self.path.exists():
@@ -67,10 +69,8 @@ class AuditLog:
                 "prev_hash": self._last_hash,
             }
             record["hash"] = _record_hash(record)
-            with open(self.path, "a", encoding="utf-8") as fh:
-                fh.write(json.dumps(record, sort_keys=True) + "\n")
-                fh.flush()
-                os.fsync(fh.fileno())
+            os.write(self._fd, (json.dumps(record, sort_keys=True) + "\n").encode("utf-8"))
+            os.fsync(self._fd)  # still durable before we answer
             self._seq = record["seq"]
             self._last_hash = record["hash"]
             return record

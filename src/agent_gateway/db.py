@@ -138,6 +138,20 @@ class Database:
                 (agent_id, period, amount),
             )
 
+    def record_outcome(self, agent_id: str, period: str, amount: float, outcome: str) -> None:
+        """Spend and outcome counter in ONE transaction: one durable commit per executed call."""
+        with self.tx() as c:
+            c.execute(
+                "INSERT INTO spend(agent_id, period, amount_usd) VALUES(?,?,?) "
+                "ON CONFLICT(agent_id, period) DO UPDATE SET amount_usd = amount_usd + excluded.amount_usd",
+                (agent_id, period, amount),
+            )
+            c.execute(
+                "INSERT INTO counts(agent_id, outcome, n) VALUES(?,?,1) "
+                "ON CONFLICT(agent_id, outcome) DO UPDATE SET n = n + 1",
+                (agent_id, outcome),
+            )
+
     def spend_for_period(self, period: str) -> dict[str, float]:
         rows = self.query("SELECT agent_id, amount_usd FROM spend WHERE period=?", (period,))
         return {r["agent_id"]: r["amount_usd"] for r in rows}

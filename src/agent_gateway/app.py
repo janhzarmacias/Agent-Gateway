@@ -132,8 +132,7 @@ def create_app(
                  on_behalf_of: str | None, approval_id: str | None = None) -> tuple[dict[str, Any], float]:
         result = tools.execute(tool, args)
         cost = config.tools[tool].cost_usd + usage_cost
-        meter.record(agent_id, cost, clock())
-        meter.note(agent_id, "executed")
+        meter.record_executed(agent_id, cost, clock())
         audit.append(
             "tool_call.executed",
             agent_id=agent_id,

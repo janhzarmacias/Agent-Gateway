@@ -48,6 +48,10 @@ class CostMeter:
     def record(self, agent_id: str, amount_usd: float, now: float) -> None:
         self._db.add_spend(agent_id, period_key(now), amount_usd)
 
+    def record_executed(self, agent_id: str, amount_usd: float, now: float) -> None:
+        """Spend plus the `executed` counter, atomically and with a single commit."""
+        self._db.record_outcome(agent_id, period_key(now), amount_usd, "executed")
+
     def note(self, agent_id: str, outcome: str) -> None:
         self._db.incr(agent_id, outcome)
 
