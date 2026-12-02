@@ -6,7 +6,7 @@ Give an organisation one place where it can answer, for every AI agent and every
 
 ## Principles
 
-1. **Enforce outside the agent.** The agent is treated as untrusted input, because a prompt injection can change what it tries to do. See [ADR 0001](adr/0001-enforce-at-a-gateway.md).
+1. **Enforce outside the agent.** The agent is treated as untrusted input, because a prompt injection can change what it tries to do. See [ADR 0001](../adr/0001-enforce-at-a-gateway.md).
 2. **Default deny.** Capability is granted explicitly, per agent, per tool.
 3. **Scale control with risk.** Routine low-risk actions flow; consequential actions need a human. Approvals that do not reduce risk are friction.
 4. **Make every decision attributable.** Each outcome is recorded with the agent, tool, reason and a digest of the arguments.
@@ -100,7 +100,7 @@ Permission is checked before budget on purpose: an unauthorised caller learns no
 - **Agent to gateway**: untrusted. Authenticated, never believed.
 - **Gateway to tools**: trusted network path; the gateway holds the tool credentials, the agent does not.
 - **Approver to gateway**: privileged. Uses a separate admin credential, so an agent cannot approve its own request (covered by tests).
-- **Audit file**: tamper-evident, not tamper-proof. See [ADR 0003](adr/0003-hash-chained-audit-log.md).
+- **Audit file**: tamper-evident, not tamper-proof. See [ADR 0003](../adr/0003-hash-chained-audit-log.md).
 
 ## Deployment notes
 

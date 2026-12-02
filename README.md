@@ -100,10 +100,10 @@ curl -s localhost:8080/v1/audit/verify "${ADM[@]}"
 
 The reasoning is written down as ADRs:
 
-1. [Enforce at a gateway, not inside each agent](docs/adr/0001-enforce-at-a-gateway.md)
-2. [Risk-based human approval with frozen arguments](docs/adr/0002-risk-based-approval-with-frozen-arguments.md)
-3. [Hash-chained audit log that stores digests, not payloads](docs/adr/0003-hash-chained-audit-log.md)
-4. [Declarative YAML policy now, pluggable engine later](docs/adr/0004-declarative-policy-first.md)
+1. [Enforce at a gateway, not inside each agent](adr/0001-enforce-at-a-gateway.md)
+2. [Risk-based human approval with frozen arguments](adr/0002-risk-based-approval-with-frozen-arguments.md)
+3. [Hash-chained audit log that stores digests, not payloads](adr/0003-hash-chained-audit-log.md)
+4. [Declarative YAML policy now, pluggable engine later](adr/0004-declarative-policy-first.md)
 
 ## Architect deliverables
 
@@ -114,7 +114,7 @@ Beyond the code, the repository carries the artefacts an architect owns:
 | Problem, stakeholders, build / buy / extend, ROI and TCO | [docs/business-case.md](docs/business-case.md) |
 | Use cases, functional requirements, quality attribute scenarios | [docs/requirements.md](docs/requirements.md) |
 | Context, components, request lifecycle, decision order | [docs/architecture.md](docs/architecture.md) |
-| Decisions and trade-offs | [ADRs](docs/adr/) |
+| Decisions and trade-offs | [ADRs](adr/) |
 | Threats and mitigations | [docs/threat-model.md](docs/threat-model.md) |
 | Target deployment, container image | [docs/deployment.md](docs/deployment.md), [`Dockerfile`](Dockerfile) |
 | SLOs, alerts, runbooks, change management | [docs/operations.md](docs/operations.md) |
