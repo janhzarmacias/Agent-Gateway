@@ -62,6 +62,14 @@ CREATE TABLE IF NOT EXISTS agent_status (
     status TEXT NOT NULL,
     updated_at REAL NOT NULL
 );
+CREATE TABLE IF NOT EXISTS idempotency (
+    agent_id TEXT NOT NULL,
+    key TEXT NOT NULL,
+    args_digest TEXT NOT NULL,
+    status_code INTEGER,
+    body TEXT,
+    PRIMARY KEY (agent_id, key)
+);
 """
 
 
@@ -111,6 +119,25 @@ class Database:
     def close(self) -> None:
         with self._lock:
             self._conn.close()
+
+    # ------------------------------------------------------------- idempotency
+    def reserve_key(self, agent_id: str, key: str, digest: str) -> sqlite3.Row | None:
+        """Claim the key before executing; return the existing row if it was already taken."""
+        with self.tx() as c:
+            row = c.execute("SELECT args_digest, status_code, body FROM idempotency WHERE agent_id=? AND key=?",
+                            (agent_id, key)).fetchone()
+            if row is None:
+                c.execute("INSERT INTO idempotency(agent_id, key, args_digest) VALUES(?,?,?)",
+                          (agent_id, key, digest))
+            return row
+
+    def settle_key(self, agent_id: str, key: str, status_code: int, body: Any) -> None:
+        with self.tx() as c:
+            if status_code in (200, 202):
+                c.execute("UPDATE idempotency SET status_code=?, body=? WHERE agent_id=? AND key=?",
+                          (status_code, dumps(body), agent_id, key))
+            else:  # nothing was executed: the key can be used again
+                c.execute("DELETE FROM idempotency WHERE agent_id=? AND key=?", (agent_id, key))
 
     # ------------------------------------------------------------ agent status
     def get_status(self, agent_id: str) -> str | None:

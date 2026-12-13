@@ -5,6 +5,7 @@ from __future__ import annotations
 import copy
 import hashlib
 import hmac
+import json
 import math
 import os
 import threading
@@ -21,6 +22,7 @@ from .audit import AuditLog, canonical_digest
 from .auth import ADMIN, APPROVER, AUDITOR, OPERATOR, AuthError, OidcVerifier, Principal
 from .config import AgentStatus, GatewayConfig, load_config
 from .db import Database
+from .delegation import Delegation, DelegationError, DelegationVerifier
 from .engine import Verdict, evaluate
 from .metering import CostMeter, UnknownModelError, Usage, period_key
 from .ratelimit import RateLimiter
@@ -68,6 +70,7 @@ def create_app(
     admin_token: str | None = None,
     verifier: OidcVerifier | None = None,
     clock: Callable[[], float] = time.time,
+    delegation: DelegationVerifier | None = None,
 ) -> FastAPI:
     audit = AuditLog(audit_path)
     db = Database(db_path)
@@ -90,6 +93,23 @@ def create_app(
             audit.append("auth.failed", claimed_agent_id=str(agent_id)[:64])
             raise HTTPException(status_code=401, detail="invalid_credentials")
         return agent_id  # type: ignore[return-value]
+
+    def authenticate_call(authorization: str | None, agent_id: str | None) -> tuple[str, Delegation | None]:
+        token = _bearer(authorization) or ""
+        agent = config.agents.get(agent_id or "")
+        if delegation is not None and agent is not None and agent.delegation_actor and token.count(".") == 2:
+            try:
+                grant = delegation.verify(token)
+                if grant.chain[-1] != agent.delegation_actor:
+                    raise DelegationError("wrong_actor")
+            except DelegationError as exc:
+                audit.append("auth.failed", claimed_agent_id=str(agent_id)[:64], reason=str(exc))
+                raise HTTPException(status_code=401, detail="invalid_credentials")
+            return agent_id, grant  # type: ignore[return-value]
+        if agent is not None and agent.require_delegated_token:
+            audit.append("auth.failed", claimed_agent_id=str(agent_id)[:64], reason="delegated_token_required")
+            raise HTTPException(status_code=401, detail="invalid_credentials")
+        return authenticate_agent(authorization, agent_id), None
 
     def status_of(agent_id: str) -> AgentStatus:
         stored = db.get_status(agent_id)
@@ -150,8 +170,49 @@ def create_app(
         body: ToolCallRequest,
         authorization: str | None = Header(default=None),
         x_agent_id: str | None = Header(default=None),
+        traceparent: str | None = Header(default=None),
     ):
-        agent_id = authenticate_agent(authorization, x_agent_id)
+        agent_id, grant = authenticate_call(authorization, x_agent_id)
+        trace_id = traceparent.split("-")[1] if traceparent and traceparent.count("-") == 3 else None
+        chain = None
+        if grant is not None:
+            tool_cfg = config.tools.get(body.tool)
+            refusal = grant.refusal(tool_cfg.required_scope if tool_cfg else None, body.arguments)
+            if body.on_behalf_of not in (None, grant.subject):
+                refusal = "delegation_subject_mismatch"
+            chain = [grant.subject, *grant.chain]
+            if refusal:
+                meter.note(agent_id, "denied")
+                audit.append("tool_call.denied", agent_id=agent_id, tool=body.tool, reason=refusal,
+                             args_digest=canonical_digest(body.arguments), on_behalf_of=grant.subject,
+                             delegation_chain=chain, trace_id=trace_id)
+                return JSONResponse(status_code=403, content={"decision": "denied", "reason": refusal})
+            body = body.model_copy(update={"on_behalf_of": grant.subject})
+            audit.append("delegation.accepted", agent_id=agent_id, tool=body.tool,
+                         delegation_chain=chain, trace_id=trace_id)
+
+        key = body.arguments.get("operation_key")
+        if not isinstance(key, str) or not key:
+            return handle_call(agent_id, body)
+
+        digest = canonical_digest(body.arguments)
+        stored = db.reserve_key(agent_id, key, digest)
+        if stored is not None:
+            if stored["args_digest"] != digest:
+                return JSONResponse(status_code=409, content={"decision": "denied", "reason": "idempotency_conflict"})
+            if stored["status_code"] is None:
+                return JSONResponse(status_code=409, content={"decision": "denied", "reason": "idempotency_in_progress"})
+            audit.append("tool_call.replayed", agent_id=agent_id, tool=body.tool, args_digest=digest)
+            return JSONResponse(status_code=stored["status_code"], content=json.loads(stored["body"]),
+                                headers={"Idempotent-Replay": "true"})
+        response = handle_call(agent_id, body)
+        if isinstance(response, JSONResponse):
+            db.settle_key(agent_id, key, response.status_code, json.loads(response.body))
+        else:
+            db.settle_key(agent_id, key, 200, response)
+        return response
+
+    def handle_call(agent_id: str, body: ToolCallRequest):
         agent_cfg = config.agents[agent_id]
         now = clock()
         digest = canonical_digest(body.arguments)
@@ -425,4 +486,8 @@ def app_from_env() -> FastAPI:
         db_path=env.get("AGENT_GATEWAY_DB", "gateway.db"),
         admin_token=env.get("AGENT_GATEWAY_ADMIN_TOKEN"),
         verifier=verifier,
+        delegation=DelegationVerifier.from_file(
+            issuer=env["AGENT_GATEWAY_DELEGATION_ISSUER"],
+            public_key_file=env["AGENT_GATEWAY_DELEGATION_PUBLIC_KEY_FILE"],
+        ) if env.get("AGENT_GATEWAY_DELEGATION_ISSUER") else None,
     )

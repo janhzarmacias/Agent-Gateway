@@ -41,6 +41,7 @@ class ToolConfig(BaseModel):
     cost_usd: float = Field(default=0.0, ge=0)
     approvals_required: int = Field(default=1, ge=1, le=5)  # distinct approvers when approval applies
     requires_delegation: bool = False  # a user context (on_behalf_of) must accompany the call
+    required_scope: str | None = None  # scope a delegated token needs for this tool
 
 
 class ModelPrice(BaseModel):
@@ -98,6 +99,8 @@ class AgentConfig(BaseModel):
     risk: Risk
     autonomy: Autonomy = Autonomy.L2
     token_sha256: str | list[str]  # a list allows overlapping rotation
+    delegation_actor: str | None = None  # last `act.sub` a delegated token must carry for this agent
+    require_delegated_token: bool = False  # refuse the static token
     allowed_tools: list[str] = Field(default_factory=list)
     approval_required: list[str] = Field(default_factory=list)
     rules: list[ArgumentRule] = Field(default_factory=list)
