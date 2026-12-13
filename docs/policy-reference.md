@@ -50,3 +50,13 @@ Numeric operators **fail closed**: a missing, non-numeric or boolean value match
 ## Decision order
 
 status → unknown tool → not permitted → delegation → budget → deny rules → approval (policy, high risk, rule) → allow. The first match wins, and `deny` rules beat `approval` rules.
+
+## Delegated identity and idempotency (adr/0015)
+
+| Field | Where | Meaning |
+|---|---|---|
+| `tools.<name>.required_scope` | tool | scope a delegated token needs |
+| `agents.<id>.delegation_actor` | agent | last `act.sub` the token must carry |
+| `agents.<id>.require_delegated_token` | agent | refuse the static token on tool calls |
+
+Enable with `AGENT_GATEWAY_DELEGATION_ISSUER` and `AGENT_GATEWAY_DELEGATION_PUBLIC_KEY_FILE` (RS256, audience `agent-gateway`). A tool call whose arguments include `operation_key` is executed at most once per agent; a repeat returns the stored response with `Idempotent-Replay: true`.
